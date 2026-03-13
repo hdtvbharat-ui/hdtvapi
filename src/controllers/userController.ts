@@ -75,18 +75,22 @@ export const signUpUser = async (req: Request, res: Response, next: NextFunction
 };
 
 export const signInUser = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  const { email, password } = req.body as {
+  const { email, number, mobile, password } = req.body as {
     email?: string;
+    number?: string;
+    mobile?: string;
     password?: string;
   };
 
-  if (!email || !password) {
-    next(new Error("Email and password are required."));
+  const identifier = email ?? number ?? mobile;
+
+  if (!identifier || !password) {
+    next(new Error("Email or number and password are required."));
     return;
   }
 
   try {
-    const user = await userModel.signIn(email, password);
+    const user = await userModel.signIn({ identifier, password });
 
     if (!user) {
       next(new Error("Invalid email or password."));

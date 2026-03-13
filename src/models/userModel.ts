@@ -67,6 +67,11 @@ export interface SignUpInput {
     role: UserRole;
 }
 
+export interface SignInInput {
+    identifier: string;
+    password: string;
+}
+
 export interface PaginationOptions {
     page: number;
     limit: number;
@@ -214,9 +219,13 @@ export const userModel = {
         return toPublicUser(newUser);
     },
 
-    async signIn(email: string, password: string): Promise<PublicUser | null> {
-        const normalizedEmail = email.trim().toLowerCase();
-        const user = await User.findOne({ email: normalizedEmail, is_deleted: false });
+    async signIn({ identifier, password }: SignInInput): Promise<PublicUser | null> {
+        const normalizedIdentifier = identifier.trim();
+        const userQuery = phoneNumberPattern.test(normalizedIdentifier)
+            ? { mobile: normalizedIdentifier, is_deleted: false }
+            : { email: normalizedIdentifier.toLowerCase(), is_deleted: false };
+
+        const user = await User.findOne(userQuery);
 
         if (!user) {
             return null;
