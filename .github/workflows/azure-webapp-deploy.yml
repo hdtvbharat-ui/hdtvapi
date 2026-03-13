@@ -11,6 +11,7 @@ permissions:
 
 env:
   AZURE_WEBAPP_NAME: HDTV
+  AZURE_RESOURCE_GROUP: hdtvbharat_rg_2365
   NODE_VERSION: 20.x
 
 jobs:
@@ -55,9 +56,10 @@ jobs:
         with:
           name: node-app-package
 
-      - name: Deploy to Azure Web App
-        uses: azure/webapps-deploy@v3
+      - name: Azure login
+        uses: azure/login@v2
         with:
-          app-name: ${{ env.AZURE_WEBAPP_NAME }}
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_HDTV }}
-          package: release.zip
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy to Azure Web App
+        run: az webapp deploy --name "$AZURE_WEBAPP_NAME" --resource-group "$AZURE_RESOURCE_GROUP" --src-path release.zip --type zip
