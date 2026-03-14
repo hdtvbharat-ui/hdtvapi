@@ -1,12 +1,10 @@
+import "dotenv/config";
 import cors from "cors";
-import dotenv from "dotenv";
 import express from "express";
 import mongoose from "mongoose";
 import { errorHandler } from "./middleware/errorHandler";
 import { notFound } from "./middleware/notFound";
 import userRouter from "./routes/userRoutes";
-
-dotenv.config();
 
 const app = express();
 const port = Number(process.env.PORT) || 5000;

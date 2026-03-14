@@ -57,6 +57,7 @@ export interface PublicUser {
     number: string;
     email: string;
     role: UserRole;
+    isActive: boolean;
 }
 
 export interface SignUpInput {
@@ -70,6 +71,17 @@ export interface SignUpInput {
 export interface SignInInput {
     identifier: string;
     password: string;
+}
+
+export interface ForgotPasswordOtpInput {
+    email: string;
+    otp: string;
+    otpExpiry: number;
+}
+
+export interface SetUserActiveStatusInput {
+    userId: string;
+    isActive?: boolean;
 }
 
 export interface PaginationOptions {
@@ -164,7 +176,8 @@ const toPublicUser = (user: UserDocument): PublicUser => ({
     name: user.name,
     number: user.mobile,
     email: user.email,
-    role: user.role
+    role: user.role,
+    isActive: user.is_active !== false
 });
 
 export const userModel = {
@@ -231,10 +244,45 @@ export const userModel = {
             return null;
         }
 
+        if (user.is_active === false) {
+            throw new Error("User account is inactive.");
+        }
+
         const passwordMatches = await compare(password, user.password);
         if (!passwordMatches) {
             return null;
         }
+
+        return toPublicUser(user);
+    },
+
+    async setForgotPasswordOtp({ email, otp, otpExpiry }: ForgotPasswordOtpInput): Promise<boolean> {
+        const normalizedEmail = email.trim().toLowerCase();
+        const user = await User.findOneAndUpdate(
+            { email: normalizedEmail, is_deleted: false },
+            {
+                otp,
+                otpExpiry,
+                last_modified_on_date: new Date()
+            },
+            { new: true }
+        );
+
+        return Boolean(user);
+    },
+
+    async setUserActiveStatus({ userId, isActive }: SetUserActiveStatusInput): Promise<PublicUser | null> {
+        const user = await User.findOne({ _id: userId, is_deleted: false });
+
+        if (!user) {
+            return null;
+        }
+
+        user.is_active = isActive ?? !(user.is_active !== false);
+        user.status = user.is_active ? "active" : "inactive";
+        user.last_modified_on_date = new Date();
+
+        await user.save();
 
         return toPublicUser(user);
     }

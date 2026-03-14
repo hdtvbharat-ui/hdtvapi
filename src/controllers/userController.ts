@@ -1,12 +1,19 @@
+import { randomInt } from "crypto";
 import { Request, Response, NextFunction } from "express";
 import jwt, { SignOptions } from "jsonwebtoken";
+import mongoose from "mongoose";
 import { userModel, UserRole } from "../models/userModel";
+import { sendPasswordResetOtpEmail } from "../services/emailService";
 
 const phoneNumberPattern = /^\d{10}$/;
 const defaultPage = 1;
 const defaultLimit = 10;
-const jwtSecret = process.env.JWT_SECRET || "development_jwt_secret";
-const jwtExpiresIn = (process.env.JWT_EXPIRES_IN || "7d") as SignOptions["expiresIn"];
+const forgotPasswordOtpExpiresInMs = 10 * 60 * 1000;
+
+const getJwtConfig = (): { secret: string; expiresIn: SignOptions["expiresIn"] } => ({
+  secret: process.env.JWT_SECRET || "development_jwt_secret",
+  expiresIn: (process.env.JWT_EXPIRES_IN || "7d") as SignOptions["expiresIn"]
+});
 
 export const getUsers = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
@@ -97,14 +104,15 @@ export const signInUser = async (req: Request, res: Response, next: NextFunction
       return;
     }
 
+    const jwtConfig = getJwtConfig();
     const token = jwt.sign(
       {
         userId: user.id,
         email: user.email,
         role: user.role
       },
-      jwtSecret,
-      { expiresIn: jwtExpiresIn }
+      jwtConfig.secret,
+      { expiresIn: jwtConfig.expiresIn }
     );
 
     res.status(200).json({
@@ -114,6 +122,68 @@ export const signInUser = async (req: Request, res: Response, next: NextFunction
         user,
         token
       }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const forgotPasswordUser = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const { email } = req.body as {
+    email?: string;
+  };
+
+  if (!email) {
+    next(new Error("Email is required."));
+    return;
+  }
+
+  try {
+    const otp = randomInt(100000, 1000000).toString();
+    const otpExpiry = Date.now() + forgotPasswordOtpExpiresInMs;
+    const hasUser = await userModel.setForgotPasswordOtp({ email, otp, otpExpiry });
+
+    if (hasUser) {
+      await sendPasswordResetOtpEmail(email.trim().toLowerCase(), otp);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "If the email exists, an OTP has been sent."
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const toggleUserActiveStatus = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const { isActive } = req.body as {
+    isActive?: boolean;
+  };
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    next(new Error("Valid user id is required."));
+    return;
+  }
+
+  if (isActive !== undefined && typeof isActive !== "boolean") {
+    next(new Error("isActive must be a boolean when provided."));
+    return;
+  }
+
+  try {
+    const user = await userModel.setUserActiveStatus({ userId: id, isActive });
+
+    if (!user) {
+      next(new Error("User not found."));
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `User marked as ${user.isActive ? "active" : "inactive"}.`,
+      data: user
     });
   } catch (error) {
     next(error);
